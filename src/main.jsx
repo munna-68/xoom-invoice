@@ -59,6 +59,15 @@ function addDays(days) {
   return date.toISOString().slice(0, 10)
 }
 
+function encodePublicInvoice(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload))
+  let binary = ''
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte)
+  })
+  return window.btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+}
+
 function decodePublicInvoice(token) {
   try {
     const padded = token.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - (token.length % 4)) % 4)
@@ -647,6 +656,7 @@ function AdminApp({ onLogout }) {
         accountNumber: profile.accountNumber,
       },
     }
+    let selfContainedLink = false
     try {
       const response = await fetch('/api/invoices', {
         method: 'POST',
@@ -658,14 +668,18 @@ function AdminApp({ onLogout }) {
         throw new Error(result?.error || 'The public link could not be created.')
       }
       invoice.publicToken = result.slug
-    } catch (error) {
-      showToast(error?.message || 'The public link could not be created. Check the storage setup and try again.')
-      return
+    } catch {
+      // No server storage configured (or it is unreachable). Keep invoice creation
+      // working by embedding the snapshot in the link; the public page decodes it.
+      invoice.publicToken = encodePublicInvoice(snapshot)
+      selfContainedLink = true
     }
     setInvoices((current) => [invoice, ...current])
     setEditor(null)
     setSection('invoices')
-    showToast(`${invoiceNumber} created. Public link ready.`)
+    showToast(selfContainedLink
+      ? `${invoiceNumber} created. Its details are stored in the link.`
+      : `${invoiceNumber} created. Public link ready.`)
   }
 
   function togglePaid(id) {
